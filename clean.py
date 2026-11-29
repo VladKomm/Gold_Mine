@@ -2,8 +2,7 @@
 import pandas as pd
 import re
 import datetime as dt
-
-import pandas as pd
+import rapidfuzz as rf
 
 # Показывать все строки
 pd.set_option("display.max_rows", None)
@@ -17,34 +16,34 @@ df_raw_log = pd.read_csv("logistics.csv")
 df_raw_sale = pd.read_csv("sales.csv")
 df_raw_prod = pd.read_csv("production.csv")
 
-# %%
+# %% Блок неизменяемых переменных
 
-df_raw_log["distance_km"] = df_raw_log["distance_km"].fillna(0).astype(int)
-df_raw_log["cargo_weight_tonnes"]
+COUNTRY = [
+    "Peru",
+    "Colombia",
+    "Argentina",
+    "Chile",
+    "Brazil",
+    "Ecuador",
+]
+NONE_VALUES = ["nan", " ", "none", "no data", "-"]
+
+SCORE_COUNTRY = 80
+
+dict_country = {}
+for country in COUNTRY:
+    dict_country[country] = country.strip().lower()
 
 # %% Блок функций
 
-def cwt(str_cwt):
-    cwt_str = re.search(r"\d+", str_cwt)
-    if cwt_str:
-        return int(cwt_str.group())
-    else:
-        return None
-
-
-def is_null(string: str) -> str | None:
-    pass
-
-
-# -------- Количество ячеек в столбцах с пробелами по сторонам от текста
 def check_spaces(dataframe: pd.DataFrame) -> dict:
-    """Возвращает словарь с именами колонок в качестве ключей и кол-ва ячеек, в которых есть пробелы в начале и в конце строки в качестве значений
+    """Определяет, есть ли строки, в которых есть пробелы по краям
 
     Args:
         dataframe (pd.DataFrame): Датафрейм для анализа
 
     Returns:
-        dict: словарь с именами колонок и кол-вом ячеек, в которых есть пробелы по сторонам
+        dict: словарь с именами колонок и кол-вом ячеек, в которых есть пробелы по краям
     """
 
     dict_output = {}
@@ -58,12 +57,17 @@ def check_spaces(dataframe: pd.DataFrame) -> dict:
         dict_output[column] = dataframe[column].map(check_cell_spaces).sum()
     return dict_output
 
-def del_spaces(cell_string: str) -> str:
-    pass
 
-
-# -------- Кроме букв английского алфавита
 def check_except_english(dataframe: pd.DataFrame, with_digits: bool = False) -> dict:
+    """Определяет, есть ли в колонках строки с не английскими буквами
+
+    Args:
+        dataframe (pd.DataFrame): датафрейм для анализа
+        with_digits (bool, optional): нужно ли учитывать цифры в строке. Defaults to False.
+
+    Returns:
+        dict: словарь с кол-вом строк с не английскими буквами и названиями столбцов
+    """
 
     dict_output = {}
 
@@ -77,7 +81,7 @@ def check_except_english(dataframe: pd.DataFrame, with_digits: bool = False) -> 
         count_letters = 0
         if not isinstance(cell_string, str):
             return False
-        pattern = r'[a-z\d ]' if with_digits else r'[a-z ]'
+        pattern = r"[a-z\d ]" if with_digits else r"[a-z ]"
         lst_words = re.findall(pattern, cell_string.strip().lower())
 
         if not lst_words:
@@ -90,14 +94,49 @@ def check_except_english(dataframe: pd.DataFrame, with_digits: bool = False) -> 
         dict_output[column] = dataframe[column].map(except_for_english).sum()
     return dict_output
 
+
+def pull_digit(raw_string: str) -> int | None:
+    """Вытаскивает цифры из строки и возвращает int
+
+    Args:
+        raw_string (str): строка с цифрами, которые нужно вытащить
+
+    Returns:
+        int | None: цифры или пусто
+    """
+
+    digit_string = re.search(r"\d+", raw_string)
+    return int(digit_string.group()) if digit_string else None
+
+
+def del_spaces(raw_string: str, with_digits: bool = False) -> str | None:
+    """Удаляет пробелы внутри строки
+
+    Args:
+        raw_string (str): сырая строка для обработки
+        with_digits (bool, optional): учитывать ли цифры в строке. Defaults to False.
+
+    Returns:
+        str | None: чистая строки или пусто
+    """
+
+    pattern = r"[a-z\d ]+" if with_digits else r"[a-z ]+"
+    clean_string = re.findall(pattern=pattern, string=raw_string.strip().lower())
+    return re.sub(r"\s+", " ", "".join(clean_string))
+
+
+def is_null(string: str) -> str | None:
+    return string is None or (isinstance(string, str) and string.lower() in NONE_VALUES)
+
+
+def compare_countries(string: str) -> str | None:
+    if not isinstance(string, str): return None
+    match, score, _ = rf.process.extractOne(string.strip().lower(), dict_country.values())
+    if score > SCORE_COUNTRY:
+        return match.title()
+
+
 # %%
-
-# df_raw_log["cargo_weight_tonnes"] = df_raw_log["cargo_weight_tonnes"].map(cwt)
-
-# df_raw_log["departure_date"] = pd.to_datetime(df_raw_log["departure_date"])
-# df_raw_log["arrival_date"] = pd.to_datetime(df_raw_log["arrival_date"])
-# df_raw_log.dtypes
-
 
 strips = check_spaces(df_raw_sale)
 exc_engl = check_except_english(df_raw_log)
